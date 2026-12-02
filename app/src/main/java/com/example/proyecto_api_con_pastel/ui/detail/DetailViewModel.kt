@@ -8,10 +8,10 @@ import com.example.proyecto_api_con_pastel.data.GamerPowerRepository
 import com.example.proyecto_api_con_pastel.model.Giveaway
 import com.example.proyecto_api_con_pastel.util.Resource
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class DetailUiState(
@@ -26,50 +26,43 @@ class DetailViewModel(
     private val favoritosRepository: FavoritosRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(DetailUiState())
-    val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
+    private val _isLoading = MutableStateFlow(false)
+    private val _errorMessage = MutableStateFlow<String?>(null)
+
+    val uiState: StateFlow<DetailUiState> = combine(
+        gamerPowerRepository.observeGiveaway(giveawayId),
+        _isLoading,
+        _errorMessage
+    ) { giveaway, isLoading, errorMessage ->
+        DetailUiState(
+            giveaway = giveaway,
+            isLoading = isLoading,
+            errorMessage = errorMessage
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DetailUiState()
+    )
 
     init {
         loadDetail()
-        observeFavoritoStatus()
     }
 
     fun loadDetail() {
-        gamerPowerRepository.getGiveawayById(giveawayId).onEach { result ->
-            when (result) {
-                is Resource.Loading -> {
-                    _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-                }
-                is Resource.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        giveaway = result.data,
-                        isLoading = false,
-                        errorMessage = null
-                    )
-                }
-                is Resource.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        errorMessage = result.message
-                    )
-                }
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            val result = gamerPowerRepository.refreshGiveaway(giveawayId)
+            _isLoading.value = false
+            if (result is Resource.Error) {
+                _errorMessage.value = result.message
             }
-        }.launchIn(viewModelScope)
-    }
-
-    private fun observeFavoritoStatus() {
-        favoritosRepository.isFavorito(giveawayId).onEach { isFav ->
-            val current = _uiState.value.giveaway
-            if (current != null) {
-                _uiState.value = _uiState.value.copy(
-                    giveaway = current.copy(isFavorite = isFav)
-                )
-            }
-        }.launchIn(viewModelScope)
+        }
     }
 
     fun toggleFavorite() {
-        val current = _uiState.value.giveaway ?: return
+        val current = uiState.value.giveaway ?: return
         viewModelScope.launch {
             favoritosRepository.toggleFavorito(current)
         }

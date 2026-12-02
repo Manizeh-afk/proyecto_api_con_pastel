@@ -1,6 +1,8 @@
 package com.example.proyecto_api_con_pastel
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import com.example.proyecto_api_con_pastel.data.FavoritosRepository
 import com.example.proyecto_api_con_pastel.data.FinalSpaceRepository
 import com.example.proyecto_api_con_pastel.data.GamerPowerRepository
@@ -9,7 +11,7 @@ import com.example.proyecto_api_con_pastel.data.local.GamerPowerDatabase
 import com.example.proyecto_api_con_pastel.data.remote.InsultRetrofitClient
 import com.example.proyecto_api_con_pastel.data.remote.RetrofitClient
 
-class GamerPowerApplication : Application() {
+class GamerPowerApplication : Application(), ImageLoaderFactory {
     val database by lazy { GamerPowerDatabase.getDatabase(this) }
     val gamerPowerRepository by lazy {
         GamerPowerRepository(
@@ -33,5 +35,11 @@ class GamerPowerApplication : Application() {
             insultApiService = InsultRetrofitClient.insultApiService,
             translationApiService = InsultRetrofitClient.translationApiService
         )
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .respectCacheHeaders(false)
+            .build()
     }
 }

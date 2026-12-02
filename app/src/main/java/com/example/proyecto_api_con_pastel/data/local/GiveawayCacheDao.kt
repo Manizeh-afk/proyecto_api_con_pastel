@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -16,4 +17,10 @@ interface GiveawayCacheDao {
 
     @Query("DELETE FROM giveaway_cache")
     suspend fun clearCache()
+
+    @Transaction
+    suspend fun replaceAll(giveaways: List<GiveawayCacheEntity>) {
+        clearCache()
+        insertAll(giveaways)
+    }
 }

@@ -83,15 +83,6 @@ fun DetailScreen(
         }
     ) { innerPadding ->
         when {
-            state.isLoading -> {
-                LoadingIndicator(message = "Cargando detalles...")
-            }
-            state.errorMessage != null -> {
-                ErrorView(
-                    message = state.errorMessage!!,
-                    onRetry = { viewModel.loadDetail() }
-                )
-            }
             state.giveaway != null -> {
                 val giveaway = state.giveaway!!
                 Column(
@@ -221,6 +212,15 @@ fun DetailScreen(
                         }
                     }
                 }
+            }
+            state.isLoading -> {
+                LoadingIndicator(message = "Cargando detalles...")
+            }
+            state.errorMessage != null -> {
+                ErrorView(
+                    message = state.errorMessage!!,
+                    onRetry = { viewModel.loadDetail() }
+                )
             }
         }
     }

@@ -8,11 +8,10 @@ import com.example.proyecto_api_con_pastel.data.GamerPowerRepository
 import com.example.proyecto_api_con_pastel.model.Giveaway
 import com.example.proyecto_api_con_pastel.util.Resource
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class ListUiState(
@@ -29,59 +28,75 @@ class ListViewModel(
     private val favoritosRepository: FavoritosRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ListUiState())
-    val uiState: StateFlow<ListUiState> = _uiState.asStateFlow()
+    private val _isLoading = MutableStateFlow(false)
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    private val _selectedPlatform = MutableStateFlow<String?>(null)
+    private val _searchQuery = MutableStateFlow("")
+
+    val uiState: StateFlow<ListUiState> = combine(
+        gamerPowerRepository.observeGiveaways(),
+        _isLoading,
+        _errorMessage,
+        _selectedPlatform,
+        _searchQuery
+    ) { giveaways, isLoading, errorMessage, selectedPlatform, searchQuery ->
+        val filtered = giveaways.filter { giveaway ->
+            val matchesPlat = selectedPlatform.isNullOrEmpty() ||
+                    matchesPlatform(giveaway.platforms, selectedPlatform)
+
+            val q = searchQuery.trim().lowercase()
+            val matchesSearch = q.isEmpty() ||
+                    giveaway.title.lowercase().contains(q) ||
+                    giveaway.platforms.lowercase().contains(q) ||
+                    giveaway.type.lowercase().contains(q)
+
+            matchesPlat && matchesSearch
+        }
+
+        ListUiState(
+            giveaways = giveaways,
+            filteredGiveaways = filtered,
+            isLoading = isLoading,
+            errorMessage = errorMessage,
+            selectedPlatform = selectedPlatform,
+            searchQuery = searchQuery
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ListUiState()
+    )
 
     init {
-        loadGiveaways()
-        observeFavoritos()
+        refresh()
     }
 
-    fun loadGiveaways(platform: String? = _uiState.value.selectedPlatform) {
-        _uiState.value = _uiState.value.copy(selectedPlatform = platform)
-        gamerPowerRepository.getGiveaways(platform).onEach { result ->
-            when (result) {
-                is Resource.Loading -> {
-                    _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-                }
-                is Resource.Success -> {
-                    val list = result.data ?: emptyList()
-                    _uiState.value = _uiState.value.copy(
-                        giveaways = list,
-                        isLoading = false,
-                        errorMessage = null
-                    )
-                    applyFilterAndSearch()
-                }
-                is Resource.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        errorMessage = result.message
-                    )
-                }
-            }
-        }.launchIn(viewModelScope)
+    fun loadGiveaways(platform: String? = _selectedPlatform.value) {
+        if (platform != _selectedPlatform.value) {
+            _selectedPlatform.value = platform
+        }
+        refresh()
     }
 
-    private fun observeFavoritos() {
-        favoritosRepository.getFavoritos().onEach { favList ->
-            val favIds = favList.map { it.id }.toSet()
-            val updated = _uiState.value.giveaways.map { giveaway ->
-                giveaway.copy(isFavorite = favIds.contains(giveaway.id))
+    fun refresh() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            val result = gamerPowerRepository.refresh()
+            _isLoading.value = false
+            if (result is Resource.Error) {
+                _errorMessage.value = result.message
             }
-            _uiState.value = _uiState.value.copy(giveaways = updated)
-            applyFilterAndSearch()
-        }.launchIn(viewModelScope)
+        }
     }
 
     fun onSearchQueryChanged(query: String) {
-        _uiState.value = _uiState.value.copy(searchQuery = query)
-        applyFilterAndSearch()
+        _searchQuery.value = query
     }
 
     fun onPlatformSelected(platform: String?) {
-        val newPlatform = if (_uiState.value.selectedPlatform == platform) null else platform
-        loadGiveaways(newPlatform)
+        val newPlatform = if (_selectedPlatform.value == platform) null else platform
+        _selectedPlatform.value = newPlatform
     }
 
     fun toggleFavorite(giveaway: Giveaway) {
@@ -90,20 +105,15 @@ class ListViewModel(
         }
     }
 
-    private fun applyFilterAndSearch() {
-        val query = _uiState.value.searchQuery.trim().lowercase()
-        val currentList = _uiState.value.giveaways
-
-        val filtered = if (query.isEmpty()) {
-            currentList
-        } else {
-            currentList.filter {
-                it.title.lowercase().contains(query) ||
-                        it.platforms.lowercase().contains(query) ||
-                        it.type.lowercase().contains(query)
-            }
+    private fun matchesPlatform(giveawayPlatforms: String, selectedPlatform: String): Boolean {
+        val normPlatforms = giveawayPlatforms.lowercase().replace("-", " ").replace("_", " ")
+        val normSelected = selectedPlatform.lowercase().replace("-", " ").replace("_", " ")
+        return when (normSelected) {
+            "ps4" -> normPlatforms.contains("ps4") || normPlatforms.contains("playstation 4")
+            "switch" -> normPlatforms.contains("switch")
+            "xbox one" -> normPlatforms.contains("xbox one")
+            else -> normPlatforms.contains(normSelected)
         }
-        _uiState.value = _uiState.value.copy(filteredGiveaways = filtered)
     }
 
     class Factory(
