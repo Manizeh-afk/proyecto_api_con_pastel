@@ -36,7 +36,8 @@ class GamerPowerApplication : Application(), ImageLoaderFactory {
     val insultRepository by lazy {
         InsultRepository(
             insultApiService = InsultRetrofitClient.insultApiService,
-            translationApiService = InsultRetrofitClient.translationApiService
+            translationApiService = InsultRetrofitClient.translationApiService,
+            chatMessageDao = database.chatMessageDao()
         )
     }
 

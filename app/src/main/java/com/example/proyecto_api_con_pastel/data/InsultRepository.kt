@@ -1,15 +1,33 @@
 package com.example.proyecto_api_con_pastel.data
 
+import com.example.proyecto_api_con_pastel.data.local.ChatMessageDao
 import com.example.proyecto_api_con_pastel.data.remote.InsultApiService
 import com.example.proyecto_api_con_pastel.data.remote.TranslationApiService
+import com.example.proyecto_api_con_pastel.model.ChatMessage
 import com.example.proyecto_api_con_pastel.util.Resource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 
 class InsultRepository(
     private val insultApiService: InsultApiService,
-    private val translationApiService: TranslationApiService
+    private val translationApiService: TranslationApiService,
+    private val chatMessageDao: ChatMessageDao
 ) {
+    fun observeMessages(): Flow<List<ChatMessage>> {
+        return chatMessageDao.observeAll().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
+    suspend fun saveMessage(message: ChatMessage) {
+        chatMessageDao.insert(message.toEntity())
+    }
+
+    suspend fun clearHistory() {
+        chatMessageDao.deleteAll()
+    }
+
     fun fetchInsult(isCorporate: Boolean): Flow<Resource<String>> = flow {
         emit(Resource.Loading())
         try {
@@ -46,7 +64,6 @@ class InsultRepository(
     }
 
     private fun fallbackTranslate(text: String): String {
-        // Quick fallback replace for common English insult patterns if offline
         var result = text
         result = result.replace("You are as ", "Eres tan ")
             .replace(" as a ", " como un ")
