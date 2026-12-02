@@ -8,6 +8,7 @@ import com.example.proyecto_api_con_pastel.data.FinalSpaceRepository
 import com.example.proyecto_api_con_pastel.data.GamerPowerRepository
 import com.example.proyecto_api_con_pastel.data.InsultRepository
 import com.example.proyecto_api_con_pastel.data.local.GamerPowerDatabase
+import com.example.proyecto_api_con_pastel.data.remote.FinalSpaceRetrofitClient
 import com.example.proyecto_api_con_pastel.data.remote.InsultRetrofitClient
 import com.example.proyecto_api_con_pastel.data.remote.RetrofitClient
 
@@ -27,7 +28,9 @@ class GamerPowerApplication : Application(), ImageLoaderFactory {
     }
     val finalSpaceRepository by lazy {
         FinalSpaceRepository(
-            apiService = com.example.proyecto_api_con_pastel.data.remote.FinalSpaceRetrofitClient.apiService
+            apiService = FinalSpaceRetrofitClient.apiService,
+            cacheDao = database.finalSpaceCacheDao(),
+            favoritoDao = database.finalSpaceFavoritoDao()
         )
     }
     val insultRepository by lazy {

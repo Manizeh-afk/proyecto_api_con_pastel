@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,7 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -59,6 +63,15 @@ fun FinalSpaceScreen(
                         )
                     }
                 },
+                actions = {
+                    IconButton(onClick = { viewModel.toggleShowOnlyFavorites() }) {
+                        Icon(
+                            imageVector = if (state.showOnlyFavorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = if (state.showOnlyFavorites) "Mostrar todos" else "Ver solo favoritos",
+                            tint = if (state.showOnlyFavorites) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -72,32 +85,71 @@ fun FinalSpaceScreen(
                 .padding(innerPadding)
         ) {
             when {
-                state.isLoading -> {
-                    LoadingIndicator(message = "Cargando personajes de Final Space...")
-                }
-                state.errorMessage != null -> {
+                state.errorMessage != null && state.characters.isEmpty() && !state.showOnlyFavorites -> {
                     ErrorView(
                         message = state.errorMessage!!,
                         onRetry = { viewModel.loadCharacters() }
                     )
                 }
-                state.characters.isEmpty() -> {
-                    Text(
-                        text = "No se encontraron personajes.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                state.isLoading && state.characters.isEmpty() -> {
+                    LoadingIndicator(message = "Cargando personajes de Final Space...")
                 }
                 else -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = state.characters,
-                            key = { it.id }
-                        ) { character ->
-                            FinalSpaceCharacterCard(character = character)
+                    if (state.errorMessage != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = state.errorMessage!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { viewModel.loadCharacters() }) {
+                                    Text(
+                                        text = "Reintentar",
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.characters.isEmpty()) {
+                        Text(
+                            text = if (state.showOnlyFavorites) {
+                                "Aún no tienes personajes favoritos"
+                            } else {
+                                "No se encontraron personajes."
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = state.characters,
+                                key = { it.id }
+                            ) { character ->
+                                val isFavorite = state.favoriteIds.contains(character.id)
+                                FinalSpaceCharacterCard(
+                                    character = character,
+                                    isFavorite = isFavorite,
+                                    onFavoriteToggle = { viewModel.toggleFavorite(character) }
+                                )
+                            }
                         }
                     }
                 }
@@ -107,7 +159,11 @@ fun FinalSpaceScreen(
 }
 
 @Composable
-fun FinalSpaceCharacterCard(character: FinalSpaceCharacter) {
+fun FinalSpaceCharacterCard(
+    character: FinalSpaceCharacter,
+    isFavorite: Boolean,
+    onFavoriteToggle: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -148,6 +204,14 @@ fun FinalSpaceCharacterCard(character: FinalSpaceCharacter) {
                     text = "Estado: ${character.status} • Género: ${character.gender}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(onClick = onFavoriteToggle) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                    tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
